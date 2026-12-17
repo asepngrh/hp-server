@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1512">
+<title>HP Server</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<main id="login" class="login" hidden>
+  <form id="loginForm">
+    <span class="lamp"></span>
+    <h1>HP Server</h1>
+    <p>Masuk untuk mengendalikan perangkat ini.</p>
+    <label for="password">Kata sandi</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button class="primary">Masuk</button>
+    <p id="loginError" class="error" role="alert"></p>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <header>
+    <div class="brand"><span class="lamp"></span><strong id="host">HP Server</strong><small id="arch"></small></div>
+    <button id="logout" class="ghost">Keluar</button>
+  </header>
+
+  <nav aria-label="Menu">
+    <button data-tab="status" class="active">Status</button>
+    <button data-tab="files">File</button>
+    <button data-tab="term">Terminal</button>
+    <button data-tab="control">Kontrol</button>
+  </nav>
+
+  <section id="tab-status">
+    <div class="phone-row">
+      <div class="battery" aria-label="Baterai">
+        <div class="cell"><i id="batFill"></i></div>
+        <div>
+          <b id="batPct">–</b>
+          <span id="batInfo">Membaca baterai…</span>
+        </div>
+      </div>
+      <div class="uptime"><span>Panel menyala</span><b id="panelUp">–</b><span id="sysUp"></span></div>
+    </div>
+    <p id="warn" class="warn" hidden></p>
+
+    <div class="meter">
+      <div class="meter-head"><span>Prosesor</span><b id="cpuVal">–</b></div>
+      <svg id="cpuChart" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><polyline points=""/></svg>
+      <small id="cpuSub"></small>
+    </div>
+    <div class="meter">
+      <div class="meter-head"><span>RAM</span><b id="ramVal">–</b></div>
+      <progress id="ramBar" max="100" value="0"></progress>
+      <small id="ramSub"></small>
+    </div>
+    <div class="meter">
+      <div class="meter-head"><span>Penyimpanan</span><b id="diskVal">–</b></div>
+      <progress id="diskBar" max="100" value="0"></progress>
+      <small id="diskSub"></small>
+    </div>
+  </section>
+
+  <section id="tab-files" hidden>
+    <div class="toolbar">
+      <div id="crumbs" class="crumbs"></div>
+      <button id="newFolder">Folder baru</button>
+      <label class="button primary">Unggah<input id="upload" type="file" multiple hidden></label>
+    </div>
+    <p id="uploadStatus" class="note" role="status"></p>
+    <ul id="fileList"></ul>
+  </section>
+
+  <section id="tab-term" hidden>
+    <pre id="output" aria-live="polite">Ketik perintah, misalnya: ls, df -h, uname -a
+</pre>
+    <form id="termForm">
+      <span id="cwd">$</span>
+      <input id="command" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Perintah">
+      <button class="primary">Jalankan</button>
+    </form>
+  </section>
+
+  <section id="tab-control" hidden>
+    <p id="apiNote" class="warn" hidden>Termux:API belum terpasang, jadi tombol di bawah belum berfungsi. Lihat README bagian “Kontrol HP”.</p>
+    <h2>Perangkat</h2>
+    <div class="actions">
+      <button data-action="torch_on">Senter nyala</button>
+      <button data-action="torch_off">Senter mati</button>
+      <button data-action="vibrate">Getarkan</button>
+    </div>
+    <h2>Kirim pesan ke HP</h2>
+    <input id="message" maxlength="500" placeholder="Tulis pesan" aria-label="Pesan">
+    <div class="actions">
+      <button data-action="toast">Tampilkan</button>
+      <button data-action="notify">Notifikasi</button>
+      <button data-action="speak">Ucapkan</button>
+    </div>
+  </section>
+</div>
+
+<div id="toast" role="status" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>
