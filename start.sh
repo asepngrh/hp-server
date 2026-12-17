@@ -14,6 +14,9 @@ kill -0 $SERVER 2>/dev/null || exit 1
 
 PORT=$(python -c 'import json,os;print(json.load(open(os.path.expanduser("~/.hp-server/config.json")))["port"])')
 
+# cloudflared perlu diberi tahu letak sertifikat di Termux (mencegah error x509)
+[ -f "$PREFIX/etc/tls/cert.pem" ] && export SSL_CERT_FILE="$PREFIX/etc/tls/cert.pem"
+
 CHROOT=""
 [ -f "$DATA/use-chroot" ] && CHROOT="termux-chroot"
 

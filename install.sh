@@ -8,6 +8,8 @@ pkg update -y
 echo "== Memasang Python"
 pkg install -y python || { echo "Gagal memasang Python"; exit 1; }
 
+pkg install -y ca-certificates
+
 echo "== Memasang cloudflared"
 if ! pkg install -y cloudflared; then
   echo "Paket cloudflared tidak tersedia, mengunduh rilis resmi dari GitHub Cloudflare..."
