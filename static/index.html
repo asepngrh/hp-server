@@ -3,17 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0e1512">
 <title>HP Server</title>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
 
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5"/></symbol>
+  <symbol id="i-net" viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M12 19h.01"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7.5 9l3 3-3 3M13 15h4"/></symbol>
+  <symbol id="i-ctrl" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 4.5v5M8 14.5v5"/></symbol>
+  <symbol id="i-theme" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18"/></symbol>
+  <symbol id="i-exit" viewBox="0 0 24 24"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9"/></symbol>
+</svg>
+
 <main id="login" class="login" hidden>
-  <form id="loginForm">
+  <form id="loginForm" class="card">
     <span class="lamp"></span>
     <h1>HP Server</h1>
-    <p>Masuk untuk mengendalikan perangkat ini.</p>
+    <p>Masuk untuk melihat kondisi dan mengendalikan HP ini.</p>
     <label for="password">Kata sandi</label>
     <input id="password" type="password" autocomplete="current-password" required>
     <button class="primary">Masuk</button>
@@ -23,44 +32,88 @@
 
 <div id="app" hidden>
   <header>
-    <div class="brand"><span class="lamp"></span><strong id="host">HP Server</strong><small id="arch"></small></div>
-    <button id="logout" class="ghost">Keluar</button>
+    <div class="brand"><span class="lamp"></span><div><strong id="host">HP Server</strong><small id="arch"></small></div></div>
+    <div class="head-actions">
+      <button id="themeBtn" class="icon" aria-label="Ganti tema terang atau gelap" title="Ganti tema"><svg><use href="#i-theme"/></svg></button>
+      <button id="logout" class="icon" aria-label="Keluar" title="Keluar"><svg><use href="#i-exit"/></svg></button>
+    </div>
   </header>
 
   <nav aria-label="Menu">
-    <button data-tab="status" class="active">Status</button>
-    <button data-tab="files">File</button>
-    <button data-tab="term">Terminal</button>
-    <button data-tab="control">Kontrol</button>
+    <button data-tab="status" class="active"><svg><use href="#i-home"/></svg>Beranda</button>
+    <button data-tab="net"><svg><use href="#i-net"/></svg>Jaringan</button>
+    <button data-tab="files"><svg><use href="#i-file"/></svg>File</button>
+    <button data-tab="term"><svg><use href="#i-term"/></svg>Terminal</button>
+    <button data-tab="control"><svg><use href="#i-ctrl"/></svg>Kontrol</button>
   </nav>
 
   <section id="tab-status">
-    <div class="phone-row">
-      <div class="battery" aria-label="Baterai">
-        <div class="cell"><i id="batFill"></i></div>
-        <div>
-          <b id="batPct">–</b>
-          <span id="batInfo">Membaca baterai…</span>
-        </div>
-      </div>
-      <div class="uptime"><span>Panel menyala</span><b id="panelUp">–</b><span id="sysUp"></span></div>
-    </div>
-    <p id="warn" class="warn" hidden></p>
+    <div id="health" class="health level0" role="status"><b id="healthTitle">Memeriksa…</b><p id="healthText"></p></div>
 
-    <div class="meter">
-      <div class="meter-head"><span>Prosesor</span><b id="cpuVal">–</b></div>
-      <svg id="cpuChart" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><polyline points=""/></svg>
-      <small id="cpuSub"></small>
+    <div class="grid">
+      <article class="card">
+        <h2>Baterai</h2>
+        <div class="battery">
+          <div class="cell"><i id="batFill"></i></div>
+          <div><b id="batPct" class="big">–</b><span id="batInfo" class="note">Membaca…</span></div>
+        </div>
+        <dl id="batRows"></dl>
+      </article>
+
+      <article class="card">
+        <h2>Pemakaian</h2>
+        <div class="meter">
+          <div class="meter-head"><span>Prosesor</span><b id="cpuVal">–</b></div>
+          <svg id="cpuChart" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><polyline points=""/></svg>
+          <small id="cpuSub"></small>
+        </div>
+        <div class="meter">
+          <div class="meter-head"><span>RAM</span><b id="ramVal">–</b></div>
+          <progress id="ramBar" max="100" value="0"></progress>
+          <small id="ramSub"></small>
+        </div>
+        <div class="meter">
+          <div class="meter-head"><span>Penyimpanan</span><b id="diskVal">–</b></div>
+          <progress id="diskBar" max="100" value="0"></progress>
+          <small id="diskSub"></small>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>Tentang HP ini</h2>
+        <dl id="deviceRows"></dl>
+      </article>
+
+      <article class="card">
+        <h2>Lama menyala</h2>
+        <dl><dt>HP</dt><dd id="sysUp">–</dd><dt>Panel</dt><dd id="panelUp">–</dd></dl>
+      </article>
     </div>
-    <div class="meter">
-      <div class="meter-head"><span>RAM</span><b id="ramVal">–</b></div>
-      <progress id="ramBar" max="100" value="0"></progress>
-      <small id="ramSub"></small>
-    </div>
-    <div class="meter">
-      <div class="meter-head"><span>Penyimpanan</span><b id="diskVal">–</b></div>
-      <progress id="diskBar" max="100" value="0"></progress>
-      <small id="diskSub"></small>
+  </section>
+
+  <section id="tab-net" hidden>
+    <div id="netCard" class="health level0" role="status"><b id="netState">Memeriksa jaringan…</b><p id="netPing"></p></div>
+    <p id="netNote" class="warn" hidden>Info Wi-Fi dan sinyal butuh Termux:API. Lihat README bagian “Kontrol HP dan sinyal”.</p>
+    <div class="grid">
+      <article class="card">
+        <h2>Alamat IP</h2>
+        <div class="ip"><span>Lokal (di rumah)</span><b id="localIp">–</b><button data-copy="localIp">Salin</button></div>
+        <div class="ip"><span>Publik (internet)</span><b id="publicIp">–</b><button data-copy="publicIp">Salin</button></div>
+      </article>
+      <article class="card">
+        <h2>Sinyal Wi-Fi</h2>
+        <div class="signal"><span id="wifiBars" class="bars"><i></i><i></i><i></i><i></i></span><b id="wifiBarsText">–</b></div>
+        <dl id="wifiRows"></dl>
+      </article>
+      <article class="card">
+        <h2>Sinyal seluler</h2>
+        <div class="signal"><span id="cellBars" class="bars"><i></i><i></i><i></i><i></i></span><b id="cellBarsText">–</b></div>
+        <dl id="cellRows"></dl>
+      </article>
+      <article class="card">
+        <h2>Lalu lintas dan detail</h2>
+        <dl id="netRows"></dl>
+      </article>
     </div>
   </section>
 
@@ -68,10 +121,10 @@
     <div class="toolbar">
       <div id="crumbs" class="crumbs"></div>
       <button id="newFolder">Folder baru</button>
-      <label class="button primary">Unggah<input id="upload" type="file" multiple hidden></label>
+      <label class="button primary">Unggah file<input id="upload" type="file" multiple hidden></label>
     </div>
     <p id="uploadStatus" class="note" role="status"></p>
-    <ul id="fileList"></ul>
+    <ul id="fileList" class="card"></ul>
   </section>
 
   <section id="tab-term" hidden>
@@ -85,20 +138,24 @@
   </section>
 
   <section id="tab-control" hidden>
-    <p id="apiNote" class="warn" hidden>Termux:API belum terpasang, jadi tombol di bawah belum berfungsi. Lihat README bagian “Kontrol HP”.</p>
-    <h2>Perangkat</h2>
-    <div class="actions">
-      <button data-action="torch_on">Senter nyala</button>
-      <button data-action="torch_off">Senter mati</button>
-      <button data-action="vibrate">Getarkan</button>
-    </div>
-    <h2>Kirim pesan ke HP</h2>
-    <input id="message" maxlength="500" placeholder="Tulis pesan" aria-label="Pesan">
-    <div class="actions">
-      <button data-action="toast">Tampilkan</button>
-      <button data-action="notify">Notifikasi</button>
-      <button data-action="speak">Ucapkan</button>
-    </div>
+    <p id="apiNote" class="warn" hidden>Termux:API belum terpasang, jadi tombol di bawah belum berfungsi. Lihat README bagian “Kontrol HP dan sinyal”.</p>
+    <article class="card">
+      <h2>Perangkat</h2>
+      <div class="actions">
+        <button data-action="torch_on">Senter nyala</button>
+        <button data-action="torch_off">Senter mati</button>
+        <button data-action="vibrate">Getarkan (cari HP)</button>
+      </div>
+    </article>
+    <article class="card">
+      <h2>Kirim pesan ke HP</h2>
+      <input id="message" maxlength="500" placeholder="Tulis pesan" aria-label="Pesan">
+      <div class="actions">
+        <button data-action="toast">Tampilkan</button>
+        <button data-action="notify">Notifikasi</button>
+        <button data-action="speak">Ucapkan</button>
+      </div>
+    </article>
   </section>
 </div>
 

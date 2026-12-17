@@ -10,15 +10,18 @@ import posixpath
 import secrets
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 from urllib.parse import parse_qs, quote, urlsplit
+from urllib.request import urlopen
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(APP_DIR, "static")
@@ -36,6 +39,7 @@ failures = {}          # ip -> [waktu gagal]
 lock = threading.Lock()
 started = time.time()
 config = {}
+_cache = {}            # kunci -> (kedaluwarsa, nilai)
 _cpu_prev = None
 
 
@@ -89,31 +93,189 @@ def read_text(path):
 
 
 def run_quiet(args, timeout=6):
+    program = shutil.which(args[0])
+    if not program:
+        return None
     try:
-        out = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout)
+        out = subprocess.run([program] + args[1:], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             timeout=timeout)
         return out.stdout.decode("utf-8", "replace") if out.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):
         return None
 
 
-def battery_info():
-    if shutil.which("termux-battery-status"):
-        raw = run_quiet(["termux-battery-status"])
-        try:
-            d = json.loads(raw)
-            return {"percent": d.get("percentage"), "status": d.get("status"), "temp": d.get("temperature")}
-        except (TypeError, ValueError):
-            pass
-    base = "/sys/class/power_supply/battery/"
-    cap = read_text(base + "capacity")
-    if cap is None or not cap.isdigit():
+def cached(key, ttl, fn):
+    """Perintah Termux lambat di HP lama, jadi hasilnya disimpan sebentar."""
+    now = time.time()
+    hit = _cache.get(key)
+    if hit and hit[0] > now:
+        return hit[1]
+    value = fn()
+    _cache[key] = (now + ttl, value)
+    return value
+
+
+def termux_json(*args):
+    raw = run_quiet(list(args), timeout=8)
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
         return None
-    temp = read_text(base + "temp")
+    if isinstance(data, dict) and (data.get("error") or data.get("API_ERROR")):
+        return None
+    return data
+
+
+def to_int(text):
+    try:
+        return int(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def battery_info():
+    d = termux_json("termux-battery-status")
+    if isinstance(d, dict):
+        current, voltage = d.get("current"), d.get("voltage")
+        info = {"percent": d.get("percentage"), "status": d.get("status"), "temp": d.get("temperature"),
+                "health": d.get("health"), "plugged": d.get("plugged"), "technology": d.get("technology")}
+    else:
+        base = "/sys/class/power_supply/battery/"
+        percent = to_int(read_text(base + "capacity"))
+        if percent is None:
+            return None
+        temp = to_int(read_text(base + "temp"))
+        current = to_int(read_text(base + "current_now"))
+        voltage = to_int(read_text(base + "voltage_now"))
+        info = {"percent": percent, "status": read_text(base + "status"),
+                "temp": temp / 10 if temp is not None else None,
+                "health": read_text(base + "health"), "plugged": None,
+                "technology": read_text(base + "technology")}
+    # Satuan berbeda antar HP: mikro (uA/uV) atau mili.
+    if isinstance(current, (int, float)):
+        info["current_ma"] = round(current / 1000 if abs(current) >= 10000 else current)
+    if isinstance(voltage, (int, float)) and voltage > 0:
+        info["voltage"] = round(voltage / 1e6 if voltage > 100000 else voltage / 1000, 2)
+    return info
+
+
+def device_info():
+    def prop(name):
+        return (run_quiet(["getprop", name]) or "").strip() or None
+
     return {
-        "percent": int(cap),
-        "status": read_text(base + "status"),
-        "temp": int(temp) / 10 if temp and temp.lstrip("-").isdigit() else None,
+        "brand": prop("ro.product.manufacturer"),
+        "model": prop("ro.product.model"),
+        "android": prop("ro.build.version.release"),
+        "patch": prop("ro.build.version.security_patch"),
+        "chipset": prop("ro.board.platform"),
+        "kernel": platform.release() or None,
     }
+
+
+# ---------- jaringan ----------
+
+def local_ip():
+    # connect() pada UDP tidak mengirim paket; hanya memilih alamat asal.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        try:
+            sock.connect(("1.1.1.1", 80))
+            return sock.getsockname()[0]
+        except OSError:
+            return None
+
+
+def interfaces():
+    found = []
+    raw = run_quiet(["ip", "-4", "-o", "addr"])
+    if raw:
+        for line in raw.splitlines():
+            parts = line.split()
+            if len(parts) > 3 and parts[1] != "lo":
+                found.append({"name": parts[1], "ip": parts[3].split("/")[0]})
+        return found
+    name = None
+    for line in (run_quiet(["ifconfig"]) or "").splitlines():
+        if line and not line[0].isspace():
+            name = line.split()[0].rstrip(":")
+        words = line.split()
+        if len(words) > 1 and words[0] == "inet" and name != "lo":
+            found.append({"name": name, "ip": words[1].replace("addr:", "")})
+    return found
+
+
+def traffic():
+    raw = read_text("/proc/net/dev")
+    if not raw:
+        return None
+    rx = tx = 0
+    for line in raw.splitlines()[2:]:
+        name, _, rest = line.partition(":")
+        fields = rest.split()
+        # hanya Wi-Fi, data seluler, dan kabel; antarmuka lain menghitung data dua kali
+        if len(fields) > 8 and name.strip().startswith(("wlan", "rmnet_data", "ccmni", "eth")):
+            rx += int(fields[0])
+            tx += int(fields[8])
+    return {"rx": rx, "tx": tx}
+
+
+def latency_ms():
+    start = time.time()
+    try:
+        socket.create_connection(("1.1.1.1", 443), timeout=3).close()
+    except OSError:
+        return None
+    return round((time.time() - start) * 1000)
+
+
+def public_ip():
+    try:
+        with urlopen("https://www.cloudflare.com/cdn-cgi/trace", timeout=5) as res:
+            text = res.read(4096).decode("utf-8", "replace")
+    except (OSError, ValueError):
+        return None
+    values = dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+    return {"ip": values.get("ip"), "country": values.get("loc"), "edge": values.get("colo")}
+
+
+def wifi_info():
+    d = termux_json("termux-wifi-connectioninfo")
+    if not isinstance(d, dict) or d.get("supplicant_state") != "COMPLETED":
+        return None
+    ssid = d.get("ssid")
+    return {"ssid": None if ssid in (None, "<unknown ssid>") else ssid, "rssi": d.get("rssi"),
+            "speed": d.get("link_speed_mbps"), "frequency": d.get("frequency_mhz"), "ip": d.get("ip")}
+
+
+def cellular_info():
+    d = termux_json("termux-telephony-deviceinfo")
+    if not isinstance(d, dict):
+        return None
+    # Sengaja hanya field ini: IMEI dan nomor SIM tidak pernah dikirim ke browser.
+    info = {"operator": d.get("network_operator_name") or d.get("sim_operator_name"),
+            "type": d.get("network_type"), "data": d.get("data_state"), "sim": d.get("sim_state"),
+            "roaming": d.get("network_roaming"), "dbm": None}
+    cells = termux_json("termux-telephony-cellinfo")
+    for cell in cells if isinstance(cells, list) else []:
+        if cell.get("registered") and isinstance(cell.get("dbm"), int) and -150 < cell["dbm"] < 0:
+            info["dbm"] = cell["dbm"]
+            break
+    return info
+
+
+def network_info():
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        jobs = {
+            "wifi": pool.submit(cached, "wifi", 10, wifi_info),
+            "cellular": pool.submit(cached, "cellular", 20, cellular_info),
+            "latency": pool.submit(cached, "latency", 10, latency_ms),
+            "public": pool.submit(cached, "public", 300, public_ip),
+        }
+        result = {name: job.result() for name, job in jobs.items()}
+    result.update(local_ip=local_ip(), interfaces=cached("interfaces", 20, interfaces),
+                  traffic=traffic(), time=time.time(),
+                  api=bool(shutil.which("termux-wifi-connectioninfo")))
+    return result
 
 
 def memory_info():
@@ -166,7 +328,8 @@ def stats():
         "load": load,
         "memory": memory_info(),
         "disk": {"total": disk.total, "used": disk.used},
-        "battery": battery_info(),
+        "battery": cached("battery", 10, battery_info),
+        "device": cached("device", 3600, device_info),
         "uptime": float(uptime.split()[0]) if uptime else None,
         "panel_uptime": time.time() - started,
         "terminal": bool(config.get("terminal")),
@@ -389,6 +552,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if method == "GET" and route == "/api/stats":
             return self.reply(200, stats())
+        if method == "GET" and route == "/api/network":
+            return self.reply(200, network_info())
         if method == "GET" and route == "/api/files":
             return self.reply(200, list_dir(arg))
         if method == "GET" and route == "/api/download":

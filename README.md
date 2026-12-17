@@ -1,7 +1,7 @@
 # HP Server
 
 Panel web ringan untuk menjadikan HP Android nganggur sebagai server, diakses lewat Cloudflare Tunnel.
-Isinya: status (baterai, CPU, RAM, penyimpanan), pengelola file, terminal, dan kontrol HP.
+Isinya: ringkasan kondisi HP (baterai, CPU, RAM, penyimpanan), jaringan (sinyal, alamat IP, lalu lintas), pengelola file, terminal, dan kontrol HP.
 
 ## 1. Siapkan HP
 
@@ -61,9 +61,17 @@ Tempel token, simpan, lalu `chmod 600 ~/.hp-server/token` dan jalankan `bash sta
 **Lapisan keamanan tambahan:** di Zero Trust > **Access** > **Applications**, lindungi `hp.domainmu.com`
 dan izinkan hanya emailmu.
 
-## Kontrol HP (senter, getar, notifikasi, suara)
+## Kontrol HP dan sinyal
 
-Pasang aplikasi **Termux:API** dari sumber yang sama dengan Termux-mu (jangan dicampur), lalu `pkg install termux-api`.
+Senter, getar, notifikasi, suara, serta info Wi-Fi dan sinyal seluler butuh **Termux:API**:
+
+1. Pasang aplikasi **Termux:API** dari sumber yang sama dengan Termux-mu (jangan dicampur).
+2. Di Termux: `pkg install termux-api`
+3. Di Setelan Android > Aplikasi > Termux:API > Izin, aktifkan **Lokasi** (nama Wi-Fi dan kekuatan sinyal seluler) dan **Telepon** (operator).
+   Di sebagian HP, layanan Lokasi juga harus menyala.
+
+Tanpa itu panel tetap jalan, hanya bagian tersebut yang kosong.
+Menu Jaringan menanyakan IP publik ke `cloudflare.com` dan mengukur respons ke `1.1.1.1`.
 
 ## Supaya tetap hidup
 
